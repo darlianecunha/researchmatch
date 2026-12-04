@@ -17,16 +17,16 @@ The "Try an example" link runs the author's ORCID iD (`0000-0003-2548-1237`).
 
 Implemented in `index.html` (client) and `api/openalex/[...path].js` (Vercel proxy to `https://api.openalex.org`).
 
-1. **Resolve the profile.** The ORCID iD is checked against the pattern `0000-0000-0000-000X`. The app queries OpenAlex `GET /authors?filter=orcid:…` and uses the first result. Current employer and public email are also requested from the public ORCID API (`/employments` and `/email`).
+1. **Resolve the profile.** The ORCID iD is checked against the pattern `0000-0000-0000-000X`. The app queries OpenAlex `GET /authors?filter=orcid:…` and uses the first result. The current employer is also requested from the public ORCID API (`/employments`). Email addresses are never requested or shown.
 2. **Exclude existing co-authors.** Up to 100 of the author's OpenAlex works (`per_page=100`, one page, `select=authorships`) are read; every co-author id on those works, and the author herself, is excluded.
 3. **Build a candidate pool.** All of the author's OpenAlex research topics are used. OpenAlex `GET /authors` is filtered by `topics.id` (those topic ids, combined with `|`), sorted by `cited_by_count` descending, `per_page=200`, three pages — a pool of up to 600 authors.
 4. **Score.** Each author's topics are turned into a weight vector (`topic id → count`). Similarity is cosine similarity between those vectors. Scores are stored as a percentage (`round(sim × 100)`). Authors with score 0 are dropped; the top 48 remain.
-5. **Refine display.** For candidates that have an ORCID iD, the app requests current institution and public email from ORCID (six requests at a time). Affiliation prefers the ORCID employer when present; otherwise it uses the OpenAlex affiliation with the most publication years, then the most recent (the code comments this as a workaround for OpenAlex disambiguation quirks).
+5. **Refine display.** For candidates that have an ORCID iD, the app requests the current institution from ORCID (six requests at a time). Affiliation prefers the ORCID employer when present; otherwise it uses the OpenAlex affiliation with the most publication years, then the most recent (the code comments this as a workaround for OpenAlex disambiguation quirks).
 
 ## Data sources
 
 - [OpenAlex](https://openalex.org) (authors, works, topics, citation counts, h-index)
-- [ORCID](https://orcid.org) public API v3.0 (employment, public email)
+- [ORCID](https://orcid.org) public API v3.0 (employment)
 
 OpenAlex is reached only through the serverless proxy, so an API key can sit in the Vercel environment variable `OPENALEX_API_KEY` and never in the browser. Without a key the proxy still works, subject to OpenAlex's free allowance per IP (the repo note says 100 credits/day). Responses are cached by the proxy (`s-maxage=3600`, `stale-while-revalidate=86400`).
 
@@ -40,7 +40,7 @@ This is a Vercel project: a static `index.html` plus one serverless function und
 
 `README-proxy.txt` in the repository has the same steps. There is no `vercel.json` in the repo; Vercel should detect the `/api` function from the file path. A local static server alone is not enough, because the browser calls `/api/openalex`.
 
-TODO: confirm the preferred local-dev command (for example `npx vercel dev`) if you want that documented.
+For local development use the Vercel CLI (`npx vercel dev`), which serves both `index.html` and the `/api` function.
 
 ## Limitations
 
@@ -48,7 +48,7 @@ TODO: confirm the preferred local-dev command (for example `npx vercel dev`) if 
 - The candidate pool is at most 600 authors, drawn from OpenAlex's most-cited authors in the profile's topics, not an exhaustive search of the topic.
 - At most 48 matches are shown.
 - Profiles with no OpenAlex author, or with no indexed topics, cannot be matched.
-- Email addresses appear only when they are public on ORCID; institution names can be stale or missing.
+- The app does not display or store email addresses, including those a researcher has made public on ORCID; institution names can be stale or missing.
 - OpenAlex rate limits (HTTP 429) and a missing or invalid API key (HTTP 401/403) are handled with an on-page message, but will interrupt a search.
 - This is a topical-similarity helper, not a claim that two people should work together.
 
